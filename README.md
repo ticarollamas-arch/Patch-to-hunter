@@ -31,6 +31,7 @@ linguagens. `osph health` mostra o que está disponível.
 
 ```bash
 osph                      # abre a conversa (o mesmo que `osph chat`)
+osph config add-key meta  # opcional: Muse da Meta (dev.meta.ai); ou groq, gemini…
 osph config add-key groq  # opcional: chave fica em ~/.opensourcepatchhunter/secrets.toml (chmod 600)
 osph config local qwen2.5-coder   # opcional: modelo local (Ollama), sem enviar nada para fora
 osph health               # provedores e ferramentas
@@ -66,7 +67,8 @@ Limitações: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) · Resultados dos tes
 | Zero especulação | 9 estados obrigatórios com transições protegidas por evidência executada; revisor independente que rebaixa o que não se sustenta |
 | Duplicatas | histórico git local + GitHub Issues/PRs + GHSA + OSV + NVD, comparando arquivo/função/CWE/sink |
 | Relatórios | `SECURITY_REPORT_EN.txt` / `SECURITY_REPORT_PT_BR.txt` com todas as seções pedidas e só os artefatos das atividades realizadas, `SHA256SUMS.txt`, trilha de auditoria |
-| IA multiprovedor | Gemini, Groq, NVIDIA NIM, OpenRouter, Cerebras, SambaNova, Mistral, DeepSeek, OpenAI, Anthropic, Hugging Face, GitHub Models + modelo local; várias chaves, prioridade, failover, rotação em 429, custo, streaming, saúde |
+| Triagem por IA | com provedor configurado (ex.: Muse Spark da Meta), o modelo dá segunda opinião em cada hipótese e reordena a lista — sem nunca promover estado de evidência |
+| IA multiprovedor | Meta Model API (Muse), Gemini, Groq, NVIDIA NIM, OpenRouter, Cerebras, SambaNova, Mistral, DeepSeek, OpenAI, Anthropic, Hugging Face, GitHub Models + modelo local; várias chaves, prioridade, failover, rotação em 429, custo, streaming, saúde |
 | Segurança operacional | sandbox com rede desligada, rlimits, timeouts, ZIP seguro, redação de segredos, separação dado/instrução, confirmação de operações sensíveis, nada publicado automaticamente |
 
 ## Estrutura

@@ -47,6 +47,18 @@ def grad(t):
     return _mix(EMERALD, CYAN, t / 0.5) if t <= 0.5 else _mix(CYAN, VIOLET, (t - 0.5) / 0.5)
 
 
+def hard_breaks(text: str) -> str:
+    """Keep the line breaks the agent wrote (Markdown would join single newlines)."""
+    out, fence = [], False
+    for line in text.split("\n"):
+        if line.strip().startswith("```"):
+            fence = not fence
+            out.append(line)
+            continue
+        out.append(line if fence or not line.strip() else line.rstrip() + "  ")
+    return "\n".join(out)
+
+
 class TerminalUI:
     def __init__(self, console=None, stdin_confirm=None):
         self.console = console or (Console(highlight=False) if HAVE_RICH else None)
@@ -78,7 +90,7 @@ class TerminalUI:
             self._clear_status()
             if self.console:
                 self.console.print(Text("◆ OSPH", style=f"bold {EMERALD}"))
-                self.console.print(Markdown(text), width=min(self.console.width, 110))
+                self.console.print(Markdown(hard_breaks(text)), width=min(self.console.width, 110))
                 self.console.print()
             else:
                 print(f"◆ OSPH\n{text}\n")

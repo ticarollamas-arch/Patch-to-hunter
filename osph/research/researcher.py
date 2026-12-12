@@ -8,7 +8,19 @@ from datetime import datetime, timedelta
 
 from ..core.util import norm, now_iso, today
 from . import http
-from .registry import GENERIC_OSS, PROGRAMS, TYPE_PT, VERIFIED_ON
+from .registry import (GENERIC_OSS, PATCH_REWARDS_ORG_ONLY, PATCH_REWARDS_TIER1, PROGRAMS, TYPE_PT,
+                       VERIFIED_ON)
+
+
+def in_patch_rewards_tier1(project: dict | None) -> bool:
+    if not project:
+        return False
+    repo = norm(project.get("repository") or project.get("name") or "")
+    org = norm(project.get("organization") or "")
+    if (org, repo) in PATCH_REWARDS_ORG_ONLY:
+        return True
+    ambiguous = {r for _, r in PATCH_REWARDS_ORG_ONLY}
+    return repo in PATCH_REWARDS_TIER1 and repo not in ambiguous
 
 SIGNALS = {
     "paused": r"(?i)\b(paused|pausad[oa]|not accepting|no longer accept|temporarily (closed|suspended)|suspend)",
@@ -32,6 +44,8 @@ def match_programs(query: str = "", project: dict | None = None) -> list[dict]:
         score = 0
         if org and org in p["match"]["orgs"]:
             score += 10
+        if p["key"] == "google-patch-rewards" and in_patch_rewards_tier1(project):
+            score += 12
         for kw in p["match"]["keywords"]:
             if kw and (kw in q or kw in module):
                 score += 3

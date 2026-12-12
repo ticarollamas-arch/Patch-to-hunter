@@ -92,7 +92,8 @@ class Engine:
                        "research": A.ResearchAgent(self), "scope": A.ScopeAgent(self), "static": A.StaticAgent(self),
                        "rootcause": A.RootCauseAgent(self), "severity": A.SeverityAgent(self),
                        "evidence": A.EvidenceAgent(self), "reviewer": A.ReviewerAgent(self),
-                       "duplicate": A.DuplicateAgent(self), "log": A.LogAgent(self), "opsec": A.OpsecAgent(self)}
+                       "duplicate": A.DuplicateAgent(self), "log": A.LogAgent(self), "opsec": A.OpsecAgent(self),
+                       "ai_triage": A.AITriageAgent(self)}
         self.mode = self.session.context.get("mode", "CHAT")
 
     # ================================================================ plumbing
@@ -182,6 +183,56 @@ class Engine:
         if not pending:
             return self.reply("Certo! O que você quer fazer agora?")
         return self.handle(pending)
+
+    def suggest(self, text: str) -> None:
+        """Remember the natural next step so short answers ('exatamente', 'pode por tudo') can run it."""
+        self.session.context["suggested"] = text
+        self.session.save()
+
+    def on_affirm(self, it):
+        pending = self.session.context.pop("pending_action", None) or self.session.context.pop("suggested", None)
+        self.session.save()
+        if pending:
+            return self.handle(pending)
+        return self.reply("Combinado! Só me diga qual destes: **gere o relatório completo**, **desenvolva a correção** "
+                          "ou **pesquisa se é duplicata**.")
+
+    def on_impact(self, it):
+        f = self.inv.finding() if self.inv else None
+        if not f:
+            return self.reply("Ainda não há item analisado para avaliar impacto.")
+        if f.reached("REPRODUCED"):
+            return self.reply(f"`{f.ref()}` foi reproduzido localmente (veja TEST_BEFORE.txt). Isso mostra o "
+                              "comportamento incorreto com dados sintéticos; o impacto numa implantação real depende das "
+                              "pré-condições e precisa da sua confirmação ('confirmo o impacto: ...').")
+        self.suggest("desenvolva a correção")
+        return self.reply(
+            "Não posso demonstrar impacto ainda — e não vou inventar. Todos os itens estão como **hipótese**: "
+            "correspondência de padrão ou fluxo estático, sem reprodução. Impacto só é demonstrado quando um teste "
+            "executado mostra a propriedade de segurança sendo violada (REPRODUCED).\n"
+            f"Item em foco: `{f.ref()}` — {f.title}.\n"
+            "Posso tentar reproduzir com teste de regressão local (**desenvolva a correção**) ou gerar o relatório "
+            "registrando 'impacto demonstrado: evidência insuficiente'.")
+
+    def _destination(self, text: str) -> Path | None:
+        t = norm(text)
+        if re.search(r"area de trabalho|desktop|dextop|deskto|desk top|area de trab", t):
+            import subprocess
+            try:
+                r = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, timeout=5)
+                if r.returncode == 0 and r.stdout.strip() and Path(r.stdout.strip()) != Path.home():
+                    return Path(r.stdout.strip())
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            for name in ("Desktop", "Área de Trabalho", "Area de Trabalho", "Escritorio"):
+                if (Path.home() / name).is_dir():
+                    return Path.home() / name
+            return Path.home() / "Desktop"
+        for tok in re.findall(r"(?:~|/)[^\s\"']+", text):
+            p = Path(tok.rstrip(".,;")).expanduser()
+            if p.is_dir() and str(p.resolve()).startswith(str(Path.home())):
+                return p
+        return None
 
     def on_confirm_no(self, it):
         self.session.context.pop("pending_action", None)
@@ -291,16 +342,21 @@ class Engine:
     def on_q_findings(self, it=None):
         if not self.inv:
             return self.reply("Ainda não analisei nada nesta sessão. Me mande um repositório, pasta ou log.")
-        top = sorted([f for f in self.inv.findings if f.state != "FALSE_POSITIVE"],
-                     key=lambda f: (-RANK.get(f.state, 0), {"high": 0, "medium": 1, "low": 2}.get(f.confidence, 3)))[:6]
+        from ..evidence.model import priority
+        top = sorted([f for f in self.inv.findings if f.state != "FALSE_POSITIVE"], key=priority, reverse=True)[:6]
         if not top:
             return self.reply(self._findings_line() + "\nNenhuma vulnerabilidade confirmada — e isso também é um "
                                                       "resultado válido.")
         confirmed = [f for f in self.inv.findings if f.reached("REPRODUCED")]
         lines = [self._findings_line(), ""]
+        tag = {"promissor": "IA: promissor", "investigar": "IA: investigar", "provavel_falso_positivo":
+               "IA: provável falso positivo", "por_design": "IA: comportamento por design"}
         for f in top:
-            lines.append(f"- `{f.id}` **{f.title}** — `{f.ref()}` ({f.cwe}) · {STATE_PT.get(f.state)} · sinal {f.confidence}")
+            ai = (f.reviewer or {}).get("ai_triage")
+            lines.append(f"- `{f.id}` **{f.title}** — `{f.ref()}` ({f.cwe}) · {STATE_PT.get(f.state)} · sinal {f.confidence}"
+                         + (f" · {tag[ai['verdict']]}: {ai['motivo']}" if ai else ""))
         lines.append("")
+        self.suggest("gere o relatório completo")
         lines.append("Nenhuma delas está confirmada como vulnerabilidade." if not confirmed else
                      f"{len(confirmed)} item(ns) reproduzido(s) localmente com teste; impacto real ainda depende de "
                      "confirmação sua.")
@@ -438,7 +494,9 @@ class Engine:
             self.reply(f"Já existe uma tarefa ({t.state}). Use /stop ou espere terminar.")
             return None
         net = self.session.grants.get("network_research")
-        steps = ["intake", "identify", "program", "scope", "static", "rootcause", "severity", "review", "report"]
+        use_ai = self.ai.available() and self.llm_allowed(with_code=True)
+        steps = ["intake", "identify", "program", "scope", "static", "review"] + (["triage"] if use_ai else []) \
+            + ["rootcause", "severity", "report"]
         if extra_steps:
             steps = steps[:-1] + extra_steps + ["report"]
         self.set_mode("AUTO")
@@ -449,7 +507,7 @@ class Engine:
         inv.save(self.db)
         task = Task(kind="pipeline", title=f"Análise de {target}", fn=self._pipeline, session_id=self.session.id,
                     investigation_id=inv.id, params={"target": target, "steps": steps, "network": bool(net),
-                                                     "subpath": ""})
+                                                     "subpath": "", "use_ai": use_ai})
         task.hooks.append(lambda t, reason: self.inv and self.inv.save(self.db))
         self.reply(f"Começando: {' → '.join(STAGES)}.\nAlvo: `{target}`. "
                    "Posso pausar a qualquer momento (Ctrl+P, F8 ou /pause).")
@@ -525,6 +583,11 @@ class Engine:
         stats = self.agents["static"].run(inv, self._root(task), task, task.params.get("subpath", ""))
         self.tool("static.scan", f"{stats['files_analyzed']} arquivos, {len(inv.findings)} sinais")
 
+    def _step_triage(self, task, inv):
+        r = self.agents["ai_triage"].run(inv, self._root(task), task)
+        self.tool("ai.triage", f"{r['triaged']} hipóteses avaliadas pela IA" + (f" · erros: {r['errors'][0]}"
+                                                                                if r["errors"] else ""))
+
     def _step_rootcause(self, task, inv):
         self.agents["rootcause"].run(inv)
 
@@ -556,6 +619,20 @@ class Engine:
         d = writer.write_all(inv, self.db)
         self.tool("report.write", str(d))
 
+    def _step_export(self, task, inv):
+        import shutil
+        dest_root = Path(task.params.get("export_to") or "")
+        if not str(dest_root):
+            return
+        src = writer.report_dir(inv)
+        dest_root.mkdir(parents=True, exist_ok=True)
+        dest = dest_root / f"OSPH-{inv.project}-{inv.id}"
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(src, dest)
+        inv.stats["exported_to"] = str(dest)
+        self.tool("report.export", str(dest))
+
     def summary(self, task: Task) -> str:
         inv = self.inv
         if task.state == "failed":
@@ -577,11 +654,13 @@ class Engine:
                          f"REGRESSION SUITE: {p.get('suite')} → {p.get('verdict')}")
         if not any(x.reached("REPRODUCED") for x in inv.findings):
             lines.append("Nenhuma vulnerabilidade confirmada até aqui (hipóteses não são achados).")
-        lines.append(f"Relatórios: `{writer.report_dir(inv)}`")
+        lines.append(f"Relatórios: `{inv.stats.get('exported_to') or writer.report_dir(inv)}`")
+        if task.params.get("steps", [])[-1:] != ["export"]:
+            self.suggest("gere o relatório completo")
         sc = inv.scope.get("program", {})
         if sc:
             lines.append(f"Programa correspondente: {sc.get('name')} — {sc.get('status')}")
-        return "\n".join(lines)
+        return lines[0] + "\n\n" + "\n".join(f"- {l}" for l in lines[1:])
 
     # ================================================================ log / files / patches
     def on_log_incoming(self, it):
@@ -726,8 +805,29 @@ class Engine:
             return self.reply("Ainda não há investigação para relatar. Uma análise sem achados também gera relatório — "
                               "me envie o projeto.")
         self.set_mode("REPORT")
-        self.reply("Gerando relatórios em Markdown (.txt) em português e inglês, com as evidências disponíveis…")
-        return self.start_followup(["rootcause", "severity", "review", "report"], "Relatório")
+        dest = self._destination(it.text) or (Path(self.session.context["export_to"])
+                                               if self.session.context.get("export_to") else None)
+        steps = ["rootcause", "severity", "review", "report"]
+        msg = "Gerando relatórios em Markdown (.txt) em português e inglês, com as evidências disponíveis"
+        if dest:
+            self.session.context["export_to"] = str(dest)
+            self.session.save()
+            steps.append("export")
+            msg += f", e copiando a pasta para `{dest}`"
+        if re.search(r"impact", norm(it.text)) and self.inv.finding() and not self.inv.finding().reached("REPRODUCED"):
+            msg += (". Sobre o impacto: nenhum item foi reproduzido, então o relatório registra 'impacto demonstrado: "
+                    "evidência insuficiente' — não invento impacto")
+        self.reply(msg + "…")
+        return self.start_followup(steps, "Relatório", {"export_to": str(dest) if dest else ""})
+
+    def on_triage(self, it):
+        if not self.inv:
+            return self.reply("Analise um projeto primeiro.")
+        if not (self.ai.available() and self.llm_allowed(with_code=True)):
+            return self.reply("A triagem por IA precisa de um provedor configurado (ex.: `osph config add-key meta`) "
+                              "e da sua autorização para enviar trechos de código.")
+        self.reply("Pedindo uma segunda opinião da IA para as hipóteses principais (não muda o estado de evidência)…")
+        return self.start_followup(["triage", "rootcause", "report"], "Triagem por IA")
 
     def on_review(self, it):
         if not self.inv:
@@ -832,6 +932,10 @@ class Engine:
         if self.tasks.active() and self.tasks.active().state == "paused":
             return ("Estou com a pesquisa pausada. Posso responder sobre achados, causa raiz, arquivo atual, severidade, "
                     "correção, evidências, duplicatas ou progresso — ou diga **pode continuar**.")
+        if self.inv:
+            return (f"Não entendi exatamente o que fazer com **{self.inv.project}**. Posso: **gere o relatório completo** "
+                    "(e colocar na área de trabalho), **desenvolva a correção**, **pesquisa se é duplicata** ou "
+                    "**o que você encontrou?** — é só escrever um desses.")
         return ("Entendi. No modo local (sem IA externa configurada) eu trabalho com análise determinística. Posso: "
                 "analisar um repositório/pasta/ZIP, interpretar logs e stack traces, pesquisar programas oficiais, "
                 "desenvolver e validar patches com testes de regressão, pesquisar duplicatas e gerar relatórios. "

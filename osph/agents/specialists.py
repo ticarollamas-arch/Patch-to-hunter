@@ -261,6 +261,67 @@ class LogAgent(Agent):
         return res
 
 
+class AITriageAgent(Agent):
+    """Asks the configured model for a second opinion on each hypothesis.
+    The opinion re-orders the list and is shown to the researcher; it NEVER promotes a state
+    (agreement with a model is not evidence)."""
+    name, label = "ai_triage", "Agente de triagem por IA"
+    VERDICTS = ("promissor", "investigar", "provavel_falso_positivo", "por_design")
+
+    def run(self, inv, root: Path, task=None, limit: int = 15) -> dict:
+        import json as _json
+        import re as _re
+        from ..evidence.model import priority
+        from ..security.guards import wrap_untrusted
+        root = Path(root)
+        done, errors = 0, []
+        for f in sorted(inv.findings, key=priority, reverse=True)[:limit]:
+            if task:
+                task.update(step="triage", current=f.ref())
+                task.control.safe_point()
+            p = root / f.file if root.is_dir() else root
+            try:
+                lines = p.read_text(errors="ignore").splitlines()
+            except OSError:
+                continue
+            lo, hi = max(0, f.line - 30), min(len(lines), f.line + 25)
+            window = "\n".join(f"{i + 1}: {l}" for i, l in enumerate(lines[lo:hi], lo))
+            prompt = (
+                f"Projeto: {inv.project}. Hipótese do analisador estático: {f.title} ({f.cwe}) em {f.ref()}, "
+                f"função {f.function or '?'}. Fluxo: {[s.get('code') for s in f.flow] or 'nenhum'}.\n"
+                "Avalie SOMENTE com base no código mostrado. Responda APENAS um JSON com as chaves: "
+                '"verdict" (um de: promissor, investigar, provavel_falso_positivo, por_design), '
+                '"motivo" (1-2 frases em português), "como_verificar" (1 frase: o teste/leitura que confirmaria). '
+                "Não invente arquivos, funções ou CVEs. Se não der para saber, use investigar.\n\n"
+                + wrap_untrusted(f.file, redact(window)))
+            res = self.e.ai.complete([{"role": "system", "content": "Você é um revisor de segurança cético. "
+                                       "Comportamento intencional da biblioteca é por_design."},
+                                      {"role": "user", "content": prompt}], max_tokens=400, purpose="triage")
+            if not res.get("ok"):
+                errors.append(res.get("error", "erro"))
+                if len(errors) >= 2:
+                    break
+                continue
+            m = _re.search(r"\{.*\}", res["text"], _re.S)
+            try:
+                data = _json.loads(m.group(0)) if m else {}
+            except ValueError:
+                data = {}
+            verdict = str(data.get("verdict", "")).strip().lower().replace(" ", "_")
+            if verdict not in self.VERDICTS:
+                continue
+            f.reviewer = dict(f.reviewer or {})
+            f.reviewer["ai_triage"] = {"verdict": verdict, "motivo": str(data.get("motivo", ""))[:400],
+                                       "como_verificar": str(data.get("como_verificar", ""))[:300],
+                                       "provider": res.get("provider"), "model": res.get("model"), "ts": now_iso(),
+                                       "note": "opinião de IA — orienta a prioridade, não é evidência"}
+            done += 1
+        inv.review["ai_triage"] = {"ts": now_iso(), "triaged": done, "errors": errors[:3]}
+        inv.mark_step("triage")
+        self.audit(inv, "ai_triage", f"{done} itens triados; erros: {errors[:2]}")
+        return inv.review["ai_triage"]
+
+
 class OpsecAgent(Agent):
     name, label = "opsec", "Agente de segurança operacional"
 

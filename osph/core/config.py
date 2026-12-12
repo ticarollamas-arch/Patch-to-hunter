@@ -41,11 +41,11 @@ DEFAULTS: dict = {
         "backend": "auto",             # auto | unshare | bwrap | none
     },
     "providers": {
-        "priority": ["groq", "gemini", "openrouter", "cerebras", "sambanova", "mistral",
+        "priority": ["meta", "groq", "gemini", "openrouter", "cerebras", "sambanova", "mistral",
                      "nvidia", "deepseek", "github", "huggingface", "openai", "anthropic", "local"],
         "active": "",                   # empty = first healthy in priority
         "monthly_budget_usd": 0.0,      # 0 = no budget limit (costs are still recorded)
-        "prefer_free": True,            # automatic model choice prefers ids marked free (e.g. ':free')
+        "prefer_free": False,            # automatic model choice prefers ids marked free (e.g. ':free')
     },
     "web": {"host": "127.0.0.1", "port": 8765},
 }

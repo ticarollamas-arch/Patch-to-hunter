@@ -353,6 +353,42 @@ class T12_Reports(unittest.TestCase):
         self.assertIn("não executada", e.inv.duplicates["verdict"].lower())
 
 
+class T12b_NaturalFollowUps(unittest.TestCase):
+    def test_report_to_desktop_followups_and_no_fake_impact(self):
+        e, ui = engine()
+        home = Path(tempfile.mkdtemp())
+        (home / "Desktop").mkdir()
+        old = os.environ.get("HOME")
+        os.environ["HOME"] = str(home)
+        try:
+            e.handle(f"analisa {EXAMPLE}"); wait(e)
+            e.handle("o que você encontrou?")
+            e.handle("exatamente")                            # runs the suggested next step (report)
+            wait(e)
+            self.assertIn("Relatório", e.tasks.latest().title)
+            e.handle("crie pasta com todos relatorio demonstre impacto escreva tudo em marckdown .txt coloque pasta "
+                     "na area de trabalho /home/carollamas/dextop")
+            self.assertIn("não invento impacto", ui.out[-1])
+            wait(e)
+            exported = list((home / "Desktop").glob("OSPH-*"))
+            self.assertEqual(len(exported), 1)
+            self.assertTrue((exported[0] / "SECURITY_REPORT_PT_BR.txt").is_file())
+            e.handle("demonstre o impacto")
+            self.assertIn("não vou inventar", ui.out[-1])
+            e.handle("pode por tudo")                         # follows the suggestion: develop the fix
+            wait(e, 180)
+            self.assertEqual(e.inv.patch.get("verdict"), "BEFORE_FAIL_AFTER_PASS")
+        finally:
+            os.environ["HOME"] = old
+
+    def test_docstring_is_not_code(self):
+        fresh_home()
+        from osph.analysis.engine import analyze_file
+        src = 'class C:\n    """Only constants where ``eval(repr(x)) == x`` is true."""\n    x = 1\n# eval(old)\n'
+        found, _ = analyze_file(Path("n.py"), "n.py", src, "Python")
+        self.assertEqual([f for f in found if f["cwe"] == "CWE-95"], [])
+
+
 class T13_T14_T15_PauseTalkResume(unittest.TestCase):
     def test_pause_talk_resume(self):
         e, ui = engine()
@@ -519,6 +555,41 @@ class T16b_EngineChatWithProvider(unittest.TestCase):
             httpd.shutdown()
 
 
+class T16c_MuseTriage(unittest.TestCase):
+    def test_meta_provider_triage_reorders_without_promoting(self):
+        seen = []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append((self.path, self.headers.get("Authorization"), body["model"]))
+                txt = '{"verdict": "promissor", "motivo": "nome do usuário vai direto para o caminho", ' \
+                      '"como_verificar": "teste com ../"}'
+                data = json.dumps({"choices": [{"message": {"content": txt}}], "usage": {}}).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+                self.wfile.write(data)
+        httpd, base = serve_once(H)
+        try:
+            e, ui = engine()
+            e.cfg.provider_cfg("meta").update(base_url=base + "/v1", model="muse-spark-1.3")
+            e.cfg.add_key("meta", "mk-test")
+            e.handle(f"analisa {EXAMPLE}")
+            t = wait(e)
+            self.assertEqual(t.state, "done", t.error)
+            self.assertIn("triage", t.params["steps"])
+            f = e.inv.finding()
+            self.assertEqual(f.reviewer["ai_triage"]["verdict"], "promissor")
+            self.assertEqual(f.reviewer["ai_triage"]["model"], "muse-spark-1.3")
+            self.assertEqual(f.state, "HYPOTHESIS")                 # AI opinion never promotes evidence
+            self.assertEqual(seen[0][0], "/v1/chat/completions")
+            self.assertEqual(seen[0][1], "Bearer mk-test")
+            e.handle("o que você encontrou?")
+            self.assertIn("IA: promissor", ui.out[-1])
+        finally:
+            httpd.shutdown()
+
+
 class T17_Sessions(unittest.TestCase):
     def test_persistence(self):
         e, ui = engine()
@@ -563,11 +634,10 @@ class T19_IndependentReview(unittest.TestCase):
         inv = Investigation(project="p", target=str(d))
         scan(d, inv, e.db)
         e.inv = inv
-        comment = [f for f in inv.findings if f.line == 2][0]
+        self.assertEqual([f for f in inv.findings if f.line == 2], [])   # commented code never becomes a signal
         real = [f for f in inv.findings if f.line == 4][0]
         (d / "a.py").write_text("import pickle\n# pickle.loads(old)\ndef f(b):\n    return pickle.loads(b)  # changed\n")
         e.agents["reviewer"].run(inv, d)
-        self.assertEqual(comment.state, "FALSE_POSITIVE")
         self.assertEqual(real.state, "INSUFFICIENT_EVIDENCE")
         f = Finding(title="x", category="c", cwe="CWE-1", file="a.py", line=1, snippet="")
         with self.assertRaises(EvidenceError):

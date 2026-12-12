@@ -22,6 +22,8 @@ from .pyflow import analyze_python
 from .rules import AREAS, rules_for
 
 MAX_STORED_FINDINGS = 3000
+# bump when rules/analyzers change so cached per-file results are recomputed
+ANALYZER_VERSION = "1.0.3"
 
 
 def iter_files(root: Path, subpath: str = "") -> Iterator[Path]:
@@ -100,6 +102,21 @@ def enclosing_symbol(lang: str, lines: list[str], line_no: int) -> str:
     return ""
 
 
+def doc_lines(text: str) -> set[int]:
+    """Line numbers that are docstrings / bare string literals (never executed as code)."""
+    import ast
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return set()
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Expr) and isinstance(getattr(node, "value", None), ast.Constant) \
+                and isinstance(node.value.value, str):
+            out.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
+    return out
+
+
 # ---------------------------------------------------------------- per file
 def analyze_file(path: Path, rel: str, text: str, lang: str) -> tuple[list[dict], list[dict]]:
     """Returns (finding dicts, symbols). Pure function → cacheable in the file index."""
@@ -129,11 +146,16 @@ def analyze_file(path: Path, rel: str, text: str, lang: str) -> tuple[list[dict]
         if err:
             symbols.append({"name": "<syntax-error>", "line": 0, "kind": err})
 
+    non_code = doc_lines(text) if lang == "Python" else set()
+    comment_starts = ("#", "//", "/*", "* ", "--") if lang not in ("YAML", "Dockerfile", "Shell") else ("#",)
     for rule in rules_for(lang):
         if test_file and rule.category not in ("credentials",):
             continue
         for i, line in enumerate(lines, 1):
             if len(line) > 2000 or not rule.rx.search(line):
+                continue
+            if rule.category != "credentials" and (i in non_code or line.lstrip().startswith(comment_starts)
+                                                   and not line.startswith("#!")):
                 continue
             if rule.ex and rule.ex.search(line):
                 continue
@@ -183,7 +205,7 @@ def scan(root: Path, inv, db, task=None, limits: dict | None = None, subpath: st
     max_bytes = int(limits.get("max_file_bytes", 1_000_000))
     every = int(limits.get("checkpoint_every_files", 50))
     max_files = int(limits.get("max_files", 200_000))
-    project_key = project_key or inv.project
+    project_key = f"{project_key or inv.project}#a{ANALYZER_VERSION}"
     cursor = (task.cursor.get("scan_done", 0) if task else 0)
     stats = inv.stats.setdefault("scan", {"files_seen": 0, "files_analyzed": 0, "reused": 0, "skipped_large": 0,
                                           "findings_dropped_cap": 0, "symbols": 0})

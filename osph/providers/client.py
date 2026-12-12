@@ -19,6 +19,7 @@ from ..core.util import now_iso
 from ..security.redact import redact
 
 PROVIDERS: dict[str, dict] = {
+    "meta": {"base": "https://api.meta.ai/v1", "env": "MODEL_API_KEY", "style": "openai"},   # Muse Spark (Meta Model API)
     "groq": {"base": "https://api.groq.com/openai/v1", "env": "GROQ_API_KEY", "style": "openai"},
     "gemini": {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "env": "GEMINI_API_KEY",
                "style": "openai"},
@@ -36,7 +37,7 @@ PROVIDERS: dict[str, dict] = {
     "local": {"base": "http://127.0.0.1:11434/v1", "env": "", "style": "openai", "local": True},
 }
 TRANSIENT = {408, 409, 425, 429, 500, 502, 503, 504, 529}
-PREFERRED = ("llama", "qwen", "gemini", "mistral", "deepseek", "gpt", "claude", "gemma", "phi")
+PREFERRED = ("muse-spark", "muse", "llama", "qwen", "gemini", "mistral", "deepseek", "gpt", "claude", "gemma", "phi")
 
 
 class ProviderError(Exception):

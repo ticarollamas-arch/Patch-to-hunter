@@ -38,6 +38,27 @@ RANK = {s: i for i, s in enumerate(["FALSE_POSITIVE", "INSUFFICIENT_EVIDENCE", "
 INSUFFICIENT = "EVIDÊNCIA INSUFICIENTE — VALIDAÇÃO NECESSÁRIA"
 
 
+CATEGORY_WEIGHT = {
+    "code-execution": 9, "command-injection": 9, "deserialization": 8, "file-inclusion": 9, "memory": 8,
+    "format-string": 8, "path-traversal": 7, "sql-injection": 8, "ssrf": 7, "ssti": 7, "xxe": 6, "authorization": 7,
+    "auth": 7, "ci": 6, "credentials": 5, "credential-exposure": 5, "race": 5, "tls": 5, "permissions": 5,
+    "container": 5, "webview": 6, "reflection": 6, "xss": 4, "prototype-pollution": 4, "supply-chain": 5,
+    "randomness": 4, "config": 2, "exception": 1,
+}
+NON_PRODUCTION = ("examples/", "example/", "docs/", "doc/", "samples/", "sample/", "scripts/", "benchmarks/",
+                  "bench/", "demo/", "demos/", "contrib/", "tools/", "artwork/")
+
+
+def priority(f) -> tuple:
+    """Order used to pick the item in focus: evidence state, production code, security weight, signal."""
+    path = "/" + f.file.replace("\\", "/").lower()
+    production = 0 if any(f"/{d}" in path for d in NON_PRODUCTION) else 1
+    conf = {"high": 3, "medium": 2, "low": 1}.get(f.confidence, 0)
+    ai = {"promissor": 2, "investigar": 1, "provavel_falso_positivo": -1, "por_design": -1}.get(
+        (f.reviewer or {}).get("ai_triage", {}).get("verdict", ""), 0)
+    return (RANK.get(f.state, 0), production, ai, CATEGORY_WEIGHT.get(f.category, 3), conf)
+
+
 class EvidenceError(ValueError):
     """Raised when a promotion lacks the evidence it requires."""
 
@@ -179,8 +200,7 @@ class Investigation:
         live = [f for f in self.findings if f.state not in ("FALSE_POSITIVE",)]
         if not live:
             return None
-        conf = {"high": 3, "medium": 2, "low": 1}
-        return sorted(live, key=lambda f: (RANK.get(f.state, 0), conf.get(f.confidence, 0)), reverse=True)[0]
+        return sorted(live, key=priority, reverse=True)[0]
 
     def mark_step(self, step: str) -> None:
         if step not in self.steps_done:

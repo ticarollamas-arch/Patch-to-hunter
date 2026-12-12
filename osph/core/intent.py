@@ -14,7 +14,7 @@ MODES = {
     "analyze": "REPOSITORY", "static": "STATIC", "log_incoming": "LOG", "log": "LOG",
     "rootcause": "ROOTCAUSE", "regression": "POC", "develop_patch": "PATCH", "validate": "VALIDATE",
     "validate_patch": "VALIDATE", "duplicate_check": "DUPLICATE", "report": "REPORT", "review": "REVIEW",
-    "auto": "AUTO",
+    "auto": "AUTO", "impact": "VALIDATE",
 }
 
 
@@ -33,6 +33,12 @@ R = lambda p: re.compile(p)  # noqa: E731
 RULES: list[tuple[str, re.Pattern]] = [
     ("confirm_yes", R(r"^(sim|s|pode|ok|okay|claro|isso|yes|y|manda ver|autorizo|confirmo|bora|vai)[.! ]*$")),
     ("confirm_no", R(r"^(nao|n|no|negativo|cancela|deixa|melhor nao)[.! ]*$")),
+    ("affirm", R(r"^(exatamente|isso( mesmo| ai)?|pode (fazer|por|botar|seguir|comecar|mandar|ser)( tudo| isso)?|"
+                  r"faz(e|er)? (tudo|isso)|faca (tudo|isso)|manda( ver| bala)?|pode por tudo|tudo|quero tudo|"
+                  r"(sim|ok),? (pode|faz|quero|manda).*|por favor|perfeito|beleza|bora)[.! ]*$")),
+    ("report", R(r"^(?=.*\brelatori)(?=.*\b(ger|cri|fa[zc]|escrev|mont|prepar|export|coloc|salv|bot|poe|por|quero|"
+                 r"preciso|mand|junt)\w*)")),
+    ("impact", R(r"(demonstr|prov|mostr|comprov)\w* (o |a )?(impacto|exploracao|exploit)|qual (e )?o impacto")),
     ("pause", R(r"^/?(pausa|pause|pausar|para um pouco|espera( ai)?|segura( ai)?|da um tempo)\b")),
     ("resume", R(r"^(/resume|pode continuar|continua|continue|continuar|retoma|retomar|segue|seguir|pode seguir|"
                  r"prossiga|prosseguir|volta (a|pra) (analise|pesquisa)|bora continuar|manda bala)\b")),
@@ -67,6 +73,7 @@ RULES: list[tuple[str, re.Pattern]] = [
     ("regression", R(r"teste de regressao|(cria|gera|faz)\w* (a |uma )?poc|reproduz|reproducao")),
     ("validate", R(r"(valid|confer|checa)\w* (as )?(evidencias|testes|o patch|a correcao)|roda(r)? os testes")),
     ("report", R(r"(ger|cri|faz|faca|escrev|mont|prepar|export)\w* (o |um |a )?(relatorio|report|documentacao)")),
+    ("triage", R(r"triag|(segunda|outra) opiniao da ia|(ia|muse|modelo) (avali|revis|analis)|usa (a )?ia")),
     ("review", R(r"revis(ao|a|e) independente|segunda opiniao|revisa(r)? (as )?evidencias|revisor")),
     ("rootcause", R(r"(identific|ache|encontr|descobr)\w* (a )?causa raiz")),
     ("analyze", R(r"\b(analis|audit|examin|escane|investig|revis|olha|verific|inspecion|clon)\w*\b")),

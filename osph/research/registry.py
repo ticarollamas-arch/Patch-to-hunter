@@ -16,6 +16,23 @@ from __future__ import annotations
 
 VERIFIED_ON = "2026-12-12"
 
+# Tier 1 of the Google Patch Rewards scope (github.com/google/bughunters/.../scope.md), repository-style names.
+PATCH_REWARDS_TIER1 = {
+    "libjpeg", "libjpeg-turbo", "libpng", "giflib", "zlib", "libxml2", "protobuf", "flatbuffers", "grpc",
+    "protoc-gen-validate", "libpcap", "libwebp", "libtiff", "libjxl", "jpegxl", "libvpx", "ogg", "libogg", "libavif",
+    "ffmpeg", "envoy", "xds", "httpd", "lighttpd", "nginx", "sendmail", "postfix", "exim", "dovecot", "chromium",
+    "blink", "openssl", "nss", "tink", "highwayhash", "tz", "icu", "re2", "elfutils", "libzip", "lz4", "tensorflow",
+    "boringssl", "nsjail", "openssh", "openssh-portable", "openvpn", "bind9", "ntp", "c-ares", "wordpress",
+    "wordpress-develop", "joomla-cms", "drupal", "magento2", "prestashop", "opencart", "typo3", "angular", "sdk",
+    "django", "dojo", "ember.js", "gwt", "go", "jinja", "werkzeug", "flask", "jquery", "knockout", "polymer",
+    "struts", "wicket", "civiform", "linux", "liburing", "libcap", "yum", "apt", "pip", "npm", "cli", "gcc",
+    "binutils", "binutils-gdb", "llvm-project", "bzip2", "tar", "gzip", "cpio", "xz", "p7zip", "ncompress", "lzo",
+    "zstd",
+}
+# repos whose short name is ambiguous: require the owning organization too
+PATCH_REWARDS_ORG_ONLY = {("golang", "go"), ("npm", "cli"), ("dart-lang", "sdk"), ("torvalds", "linux"),
+                          ("google", "tink"), ("google", "re2"), ("unicode-org", "icu")}
+
 PROGRAMS: list[dict] = [
     {
         "key": "google-patch-rewards", "company": "Google", "program": "Patch Rewards Program",

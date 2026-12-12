@@ -56,8 +56,10 @@ def detect_language(path: Path) -> str:
 
 
 def is_test_file(rel: str) -> bool:
-    r = rel.replace("\\", "/").lower()
+    r = "/" + rel.replace("\\", "/").lower().lstrip("/")
     name = r.rsplit("/", 1)[-1]
+    if name in ("conftest.py", "testutils.py", "test_helpers.py"):
+        return True
     return ("/test/" in r or "/tests/" in r or "/testdata/" in r or "/__tests__/" in r
             or name.startswith("test_") or name.endswith(("_test.go", "_test.py", ".test.js", ".test.ts",
                                                           ".spec.js", ".spec.ts", "test.java", "_spec.rb")))

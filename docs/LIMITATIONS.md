@@ -27,10 +27,13 @@
 10. **Provedores de IA:** a integração foi testada contra servidores HTTP locais que imitam as APIs (OpenAI-compatível
     com streaming SSE, erros 429/503, rotação de chaves). Não houve chamada real a nenhum provedor nesta máquina
     (sem chaves). As URLs base são configuráveis porque os provedores mudam.
-11. **Visão computacional:** imagens são lidas por OCR local (tesseract) ou por modelo multimodal autorizado. Se o
+11. **Muse (Meta):** a API do Muse Spark é paga (com créditos iniciais) e estava em prévia pública; confirme em
+    dev.meta.ai se a sua conta/região tem acesso. A versão local (Muse Glimmer, 30B, arquivo Q4 de ~17 GB) não roda
+    numa máquina de 4 GB de RAM. A triagem por IA é opinião: pode errar nos dois sentidos e nunca substitui teste.
+12. **Visão computacional:** imagens são lidas por OCR local (tesseract) ou por modelo multimodal autorizado. Se o
     modelo não aceitar imagem, o OSPH informa.
-12. **Compilação de projetos enormes** (Chromium/Firefox/Kubernetes) não é tentada em máquina de 4 GB; a análise é por
+13. **Compilação de projetos enormes** (Chromium/Firefox/Kubernetes) não é tentada em máquina de 4 GB; a análise é por
     arquivo e o limite fica registrado no relatório.
-13. **Interface web** usa a biblioteca padrão (não FastAPI) para não exigir dependências extras; streaming na web é
+14. **Interface web** usa a biblioteca padrão (não FastAPI) para não exigir dependências extras; streaming na web é
     por long-polling de eventos.
-14. **Windows** não foi alvo (pausa por SIGSTOP e sandbox dependem de Linux). Funciona em Kali/Debian/Ubuntu/VPS.
+15. **Windows** não foi alvo (pausa por SIGSTOP e sandbox dependem de Linux). Funciona em Kali/Debian/Ubuntu/VPS.

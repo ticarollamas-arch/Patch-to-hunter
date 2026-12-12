@@ -12,6 +12,13 @@ no modo local: análise, logs, patches, testes e relatórios não dependem de IA
 
 ### Configurar IA (opcional)
 
+**Muse da Meta (cérebro recomendado):** crie a chave em dev.meta.ai (Meta Model API, compatível com OpenAI) e rode
+`osph config add-key meta`. O OSPH usa `https://api.meta.ai/v1` e escolhe sozinho o modelo `muse-spark…` mais
+recente da sua conta (`/models` lista; `osph config model meta <id>` fixa). Com IA configurada, cada análise ganha a
+etapa **triagem por IA**: o modelo lê o código de cada hipótese e opina *promissor / investigar / provável falso
+positivo / por design*. A opinião reordena a lista e aparece em "o que você encontrou?", mas **nunca** muda o estado
+de evidência. Pedido manual: "faz a triagem com a IA".
+
 ```bash
 osph config add-key groq          # pede a chave sem mostrar; pode repetir para ter várias chaves
 osph config add-key gemini
@@ -23,7 +30,7 @@ osph health
 ```
 
 Chaves também podem vir de variáveis de ambiente (separadas por vírgula): `GROQ_API_KEY`, `GEMINI_API_KEY`,
-`OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, `CEREBRAS_API_KEY`, `SAMBANOVA_API_KEY`, `MISTRAL_API_KEY`,
+`MODEL_API_KEY` (Meta/Muse), `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, `CEREBRAS_API_KEY`, `SAMBANOVA_API_KEY`, `MISTRAL_API_KEY`,
 `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `HF_TOKEN`, `GITHUB_MODELS_TOKEN`.
 A URL de cada provedor pode ser trocada em `config.toml` (`[providers.groq] base_url = "..."`).
 
