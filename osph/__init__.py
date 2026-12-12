@@ -1,0 +1,5 @@
+"""OpenSource Patch Hunter (OSPH) — CyberHuntLab · Ana Caroline Lamas."""
+__version__ = "1.0.0"
+APP_NAME = "OpenSource Patch Hunter"
+RESEARCHER = "Ana Caroline Lamas"
+ORGANIZATION = "CyberHuntLab"
